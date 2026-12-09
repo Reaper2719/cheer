@@ -283,10 +283,11 @@ export function App() {
 
   useEffect(() => {
     if (teamId === null) return;
+    const id = teamId;
     let cancelled = false;
     async function loadTeam() {
       try {
-        const next = await getTeam(teamId!);
+        const next = await getTeam(id);
         if (cancelled) return;
         setTeam(next);
         const { routine: preferred } = selectionFromUrl();
