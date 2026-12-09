@@ -56,7 +56,7 @@ class RoutineAPITests(TestCase):
         client = Client(enforce_csrf_checks=True)
         payload = {"username": "diego", "password": "demo-coach-password"}
         response = client.get("/api/session/")
-        self.assertEqual(response.json(), {"user": None, "teams": []})
+        self.assertEqual(response.json(), {"user": None, "teams": [], "clubs": []})
         self.assertEqual(
             self.send("post", "/api/login/", payload, client=client).status_code, 403
         )

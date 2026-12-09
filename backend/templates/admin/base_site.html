@@ -1,0 +1,69 @@
+{% extends "admin/base.html" %}
+
+{% block title %}{{ title }} | {{ site_title }}{% endblock %}
+
+{% block branding %}
+<div id="site-name">
+  <a href="{% url 'admin:index' %}"><span class="pedana-mark" aria-hidden="true"><i></i><i></i><i></i></span>{{ site_header }}</a>
+  {% if user.is_authenticated %}<span class="pedana-platform">Administración de plataforma</span>{% endif %}
+</div>
+{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+html[data-theme="light"], :root {
+  --primary: #244ed6;
+  --secondary: #121d38;
+  --accent: #d6e4ff;
+  --primary-fg: #fff;
+  --body-bg: #f4f6fc;
+  --body-fg: #263659;
+  --body-quiet-color: #4b5d82;
+  --body-loud-color: #121d38;
+  --header-color: #fff;
+  --header-branding-color: #fff;
+  --header-bg: #121d38;
+  --breadcrumbs-bg: #e9eefc;
+  --breadcrumbs-fg: #354675;
+  --breadcrumbs-link-fg: #2346a2;
+  --link-fg: #2248b8;
+  --link-hover-color: #142768;
+  --link-selected-fg: #263c85;
+  --hairline-color: #e8edf8;
+  --border-color: #d4def4;
+  --darkened-bg: #e9eefc;
+  --selected-bg: #e8effd;
+  --selected-row: #eff4ff;
+  --button-fg: #fff;
+  --button-bg: #244ed6;
+  --button-hover-bg: #183cab;
+  --default-button-bg: #244ed6;
+  --default-button-hover-bg: #183cab;
+  --close-button-bg: #4b5d82;
+  --close-button-hover-bg: #354675;
+  color-scheme: light;
+}
+html[data-theme="dark"] { color-scheme: dark; }
+#header { min-height: 44px; }
+#site-name { display: flex; align-items: center; gap: 12px; }
+#site-name a { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; color: #fff; }
+.pedana-mark { display: inline-flex; gap: 3px; padding: 7px; background: #244ed6; border-radius: 7px; }
+.pedana-mark i { display: block; width: 3px; height: 14px; background: #fff; border-radius: 2px; }
+.pedana-platform { color: #d6e4ff; font-size: .75rem; font-weight: 600; }
+div.breadcrumbs { border-bottom: 1px solid var(--border-color); }
+#content-main .module { border: 1px solid var(--border-color); border-radius: 10px; overflow: clip; }
+#content > h1 { font-weight: 750; letter-spacing: -.035em; margin-bottom: 17px; }
+#changelist .results { border-top: 1px solid var(--border-color); }
+#changelist #toolbar { border-radius: 9px 9px 0 0; }
+#changelist .results .field-account_name { min-width: 8rem; }
+#changelist .results .field-email { overflow-wrap: anywhere; }
+input[type="submit"], .object-tools a { border-radius: 7px; }
+#nav-sidebar { border-right: 1px solid var(--border-color); }
+@media (width <= 767px) {
+  .pedana-platform { display: none; }
+}
+</style>
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

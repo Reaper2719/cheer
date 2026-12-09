@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Copy, Grid3X3, Move, Pause, Play, Plus, RotateCcw, UsersRound } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Copy, Pause, Play, Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, PointerEvent } from 'react'
 import type { Position, Routine } from './api'
@@ -16,9 +16,9 @@ type Coordinate = { x: number; y: number }
 type Drag = { pointer: number; octave: number; participant: number; positions: Position[]; offset: Coordinate; changed: boolean }
 
 const width = 900
-const height = 525
-const margin = { x: 0.026, y: 0.048 }
-const palette = ['#d6ee92', '#ace5ed', '#e1c8ee']
+const height = 700
+const margin = { x: 0.03, y: 0.048 }
+const palette = ['#e9f78b', '#a9dff7', '#ffc1bc']
 
 function formationPoint(position: number, maxMargin: number) {
   return Math.min(1 - maxMargin, Math.max(maxMargin, position))
@@ -57,6 +57,14 @@ export function Editor({ routine, readOnly, onSave, onAdd, onBack }: EditorProps
   const fraction = cursor === null ? 0 : cursor - displayIndex
   const source = routine.octaves[displayIndex]
   const next = routine.octaves[displayIndex + 1]
+  const selectedAthlete = routine.participants.find(participant => participant.id === selected)
+  const progress = playing ? fraction : cursor === null ? 0 : cursor - activeIndex
+  const hasNext = activeIndex + 1 < routine.octaves.length
+  const octaveLabel = numberLabel(displayIndex + 1)
+  const showingTransition = cursor !== null && (playing ? Boolean(next) : hasNext)
+  const transitionLabel = showingTransition
+    ? `${numberLabel((playing ? displayIndex : activeIndex) + 1)} → ${numberLabel((playing ? displayIndex : activeIndex) + 2)}`
+    : octaveLabel
   const displayedPositions = draft ?? source?.positions ?? []
   const nextPosition = new Map(next?.positions.map(point => [point.participant_id, point]) ?? [])
   const plotted = new Map(displayedPositions.map(point => {
@@ -214,30 +222,36 @@ export function Editor({ routine, readOnly, onSave, onAdd, onBack }: EditorProps
     <main className="app-container ped-editor">
       <div className="ped-editor-heading">
         <div>
-          <button type="button" className="ped-back" onClick={onBack}><ArrowLeft size={15} /> Volver al equipo</button>
-          <div className="ped-editor-title"><h1>{routine.name}</h1><span className="ped-octave-tag">{source ? `Octava ${numberLabel(displayIndex + 1)} · ${source.name}` : 'Sin octavas'}</span></div>
+          <div className="ped-breadcrumb"><button type="button" className="ped-back" onClick={onBack}><ArrowLeft size={14} /> Rutinas</button><span>/</span><span>{routine.name}</span></div>
+          <div className="ped-editor-title"><h1>{showingTransition ? `Transición a ${(playing ? next : routine.octaves[activeIndex + 1])?.name.toLowerCase()}` : routine.name}</h1></div>
         </div>
-        <span className="ped-save-state" aria-live="polite"><span />{stateText}</span>
+        <div className="ped-editor-meta"><span className="ped-save-state" aria-live="polite"><span className={error ? 'is-error' : undefined} />{stateText}</span>
+          <span className="ped-octave-tag">{source ? `Octava ${transitionLabel}` : 'Sin octavas'}</span></div>
       </div>
 
       <div className="ped-editor-layout">
         <div className="ped-mat-card">
           <div className="ped-panel-heading">
-            <span><Grid3X3 size={17} /> Pedana</span>
-            {!readOnly && <small><Move size={14} /> Arrastra un deportista para ubicarlo</small>}
+            <div><strong>Pedana</strong><small>9 tiras · 54 × 42 pies</small></div>
+            <small className="ped-view-label">Vista superior</small>
           </div>
-          <div className="ped-mat-shell">
+          <div className="ped-mat-layout">
+            <div className="ped-mat-detail">
+              <span className="ped-detail-label">{showingTransition ? 'Transición' : 'Octava actual'}</span>
+              <strong className="ped-detail-number">{source ? transitionLabel : '—'}</strong>
+              <b>{source?.name}</b>
+              <div className="ped-detail-rule" />
+              <small>8 tiempos por octava</small>
+            </div>
+            <div className="ped-mat-shell">
             <div className="ped-orientation">Fondo</div>
             <svg ref={mat} viewBox={`0 0 ${width} ${height}`} className="ped-mat"
               aria-label={readOnly ? "Pedana de cheerleading" : "Pedana de cheerleading. Usa las flechas para mover al deportista seleccionado."}>
               {Array.from({ length: 9 }, (_, index) => (
                 <rect key={index} x={index * width / 9} y="0" width={width / 9} height={height}
-                  fill={index % 2 === 0 ? '#ffffff08' : '#10191622'} stroke="#ffffff20" />
+                  fill={index % 2 === 0 ? '#ffffff0a' : '#152c6b22'} stroke="#d5e2ff55" />
               ))}
-              <rect x="16" y="16" width={width - 32} height={height - 32} fill="none" stroke="#e6f3d955" rx="4" />
-              <path d={`M ${width / 2} 16 V ${height - 16} M 16 ${height / 2} H ${width - 16}`}
-                stroke="#e6f3d94a" strokeDasharray="6 7" fill="none" />
-              <circle cx={width / 2} cy={height / 2} r="47" fill="none" stroke="#e6f3d92f" />
+              <path d={`M 0 ${height / 2} H ${width}`} stroke="#e9f0ff8c" strokeDasharray="10 9" fill="none" />
               {routine.participants.map((athlete, index) => {
                 const position = plotted.get(athlete.id)
                 if (!position) return null
@@ -251,19 +265,27 @@ export function Editor({ routine, readOnly, onSave, onAdd, onBack }: EditorProps
                     onPointerMove={moveDrag} onPointerUp={event => endDrag(event)}
                     onPointerCancel={event => endDrag(event, true)} onLostPointerCapture={event => endDrag(event, true)}
                     onKeyDown={event => moveByKeyboard(event, athlete.id)}>
-                    {selectedAthlete && <circle className="ped-athlete-ring" r="25" fill="none" stroke="#f9ffe9" strokeWidth="2.5" />}
-                    <circle className="ped-athlete-disc" r="20" fill={athleteColor(index)} />
+                    {selectedAthlete && <circle className="ped-athlete-ring" r="29" fill="none" stroke="#ffffff" strokeWidth="3" />}
+                    <circle className="ped-athlete-disc" r="24" fill={athleteColor(index)} />
                     <text dy=".34em" textAnchor="middle">{numberLabel(athlete.number)}</text>
                   </g>
                 )
               })}
             </svg>
-            <div className="ped-orientation ped-orientation-front">↑ Frente · Jueces</div>
+            <div className="ped-orientation ped-orientation-front">↓ Frente · Jueces</div>
+            <div className="ped-strip-numbers" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i}>{i + 1}</span>)}</div>
+            </div>
+            <div className="ped-mat-detail ped-mat-selected">
+              <span className="ped-detail-label">Deportista seleccionado</span>
+              {selectedAthlete ? <><strong className="ped-detail-number">{numberLabel(selectedAthlete.number)}</strong><b>{selectedAthlete.name}</b></> : <b>Selecciona un deportista</b>}
+              <div className="ped-detail-rule" />
+              <small>{editable ? 'Arrastra un círculo para ajustar su posición.' : 'El número identifica a la misma persona en toda la rutina.'}</small>
+            </div>
           </div>
         </div>
 
         <aside className="ped-roster">
-          <div className="ped-panel-heading"><span><UsersRound size={17} /> Deportistas</span><b>{routine.participants.length}</b></div>
+          <div className="ped-panel-heading"><strong>Deportistas</strong><b>{routine.participants.length}</b></div>
           <div className="ped-roster-list">
             {routine.participants.map((athlete, index) => (
               <button type="button" key={athlete.id} aria-pressed={selected === athlete.id}
@@ -278,10 +300,10 @@ export function Editor({ routine, readOnly, onSave, onAdd, onBack }: EditorProps
 
       <div className="ped-timeline">
         <div className="ped-timeline-head">
-          <div><h2>Octavas</h2><small>{routine.octaves.length} {routine.octaves.length === 1 ? 'octava' : 'octavas'}</small></div>
+          <div><h2>Octavas</h2><small>8 tiempos por octava</small></div>
           {!readOnly && <div className="ped-timeline-actions">
             <button type="button" className="ped-btn" disabled={!editable || !active} onClick={() => startAdding('duplicate')}><Copy size={15} /> Duplicar</button>
-            <button type="button" className="ped-btn ped-primary" disabled={!editable} onClick={() => startAdding('add')}><Plus size={16} /> Añadir octava</button>
+            <button type="button" className="ped-btn" disabled={!editable} onClick={() => startAdding('add')}><Plus size={16} /> Añadir octava</button>
           </div>}
         </div>
         <div className="ped-frames">
@@ -297,15 +319,19 @@ export function Editor({ routine, readOnly, onSave, onAdd, onBack }: EditorProps
           <div className="ped-timeline-actions">
             {playing
               ? <button type="button" className="ped-btn ped-primary" onClick={stopPreview}><Pause size={15} /> Detener</button>
-              : <button type="button" className="ped-btn ped-primary" disabled={busy || !routine.octaves[activeIndex + 1]} onClick={() => play(false)}><Play size={15} /> Siguiente transición</button>}
+              : <button type="button" className="ped-btn ped-primary" disabled={busy || !hasNext} onClick={() => play(false)}><Play size={15} /> Reproducir transición</button>}
             <button type="button" className="ped-btn" disabled={busy || playing || routine.octaves.length < 2} onClick={() => play(true)}>Toda la rutina <ChevronRight size={15} /></button>
           </div>
           <label className="ped-scrub">
-            <span>Progreso de la transición</span>
-            <input type="range" min="0" max="100" value={Math.round((playing ? fraction : cursor === null ? 0 : cursor - activeIndex) * 100)}
-              disabled={busy || playing || !routine.octaves[activeIndex + 1]}
+            <span className="sr-only">Progreso de la transición</span>
+            <div className="ped-beats" aria-hidden="true">{Array.from({ length: 8 }, (_, i) =>
+              <span key={i} className={progress * 8 > i ? 'is-filled' : undefined} />)}</div>
+            <input type="range" min="0" max="100" value={Math.round(progress * 100)}
+              aria-valuetext={`${Math.ceil(progress * 8)} de 8 tiempos`}
+              disabled={busy || playing || !hasNext}
               onChange={event => setCursor(activeIndex + Number(event.target.value) / 100)} />
           </label>
+          <span className="ped-beat-count" aria-hidden="true">{Math.ceil(progress * 8)} de 8</span>
           <label className="ped-speed"><span>Velocidad</span><select value={speed} disabled={playing} onChange={event => setSpeed(Number(event.target.value))}>
             <option value={0.5}>0,5×</option><option value={1}>1×</option><option value={2}>2×</option>
           </select></label>

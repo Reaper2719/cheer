@@ -1,285 +1,118 @@
+import { ChevronDown, Layers3, LayoutGrid, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Grid2X2, Layers3, LogOut,
-  Plus, UsersRound, X,
-} from 'lucide-react';
-import {
-  addAthlete, addOctave, addRoutine, getRoutine, getSession, getTeam, login, logout, savePositions,
+  addOctave, getClub, getRoutine, getSession, getTeam, logout, savePositions,
 } from './api';
-import type { Position, Role, Routine, Session, TeamDetail } from './api';
+import type { Club, ClubDetail, Position, Routine, Session, TeamDetail } from './api';
+import { Auth } from './Auth';
+import { ClubPanels } from './ClubPanels';
+import type { Page } from './ClubPanels';
 import { Editor } from './Editor';
+import { Brand, errorMessage, initials } from './Ui';
 
-const athleteNumber = (n: number) => String(n).padStart(2, '0');
-const tokenThemes = ['lime', 'sky', 'lilac'];
-const roleNames: Record<Role, string> = { admin: 'Administrador', coach: 'Entrenador', viewer: 'Solo lectura' };
-const message = (error: unknown) => error instanceof Error ? error.message : 'No se pudo completar la solicitud.';
+const pages = [
+  { id: 'teams', label: 'Equipos', icon: LayoutGrid },
+  { id: 'coaches', label: 'Entrenadores', icon: ShieldCheck },
+  { id: 'athletes', label: 'Deportistas', icon: UserRound },
+  { id: 'routines', label: 'Rutinas', icon: Layers3 },
+] as const;
+
+function clubOptions(session: Session): Club[] {
+  const options = new Map((session.clubs ?? []).map(club => [club.id, club]));
+  for (const team of session.teams) {
+    if (!options.has(team.club_id)) options.set(team.club_id, { id: team.club_id, name: team.club, city: '' });
+  }
+  return [...options.values()];
+}
 
 function selectionFromUrl() {
   const params = new URLSearchParams(location.search);
-  return { team: Number(params.get('team')), routine: Number(params.get('routine')) };
+  return {
+    club: Number(params.get('club')),
+    team: Number(params.get('team')),
+    routine: Number(params.get('routine')),
+    page: pages.find(page => page.id === params.get('view'))?.id,
+  };
 }
 
-function storeSelection(team: number | null, routine?: number) {
+function storeSelection(club: number | null, team: number | null, view: Page, routine?: number) {
   const url = new URL(location.href);
-  if (team) url.searchParams.set('team', String(team));
-  else url.searchParams.delete('team');
-  if (routine) url.searchParams.set('routine', String(routine));
-  else url.searchParams.delete('routine');
+  for (const [key, value] of Object.entries({club, team, view: club ? view : null, routine})) {
+    if (value) url.searchParams.set(key, String(value));
+    else url.searchParams.delete(key);
+  }
   history.replaceState(null, '', url);
 }
 
-function Brand() {
-  return <span className="brand"><span className="brand-mark" aria-hidden="true"><Grid2X2 size={21} strokeWidth={2.4} /></span>Pedana</span>;
-}
-
-const loginFormation = [
-  [23, 43], [33, 43], [23, 61], [33, 61],
-  [45, 28], [55, 28], [45, 46], [55, 46],
-  [67, 43], [77, 43], [67, 61], [77, 61],
-];
-
-function LoginMat() {
-  return (
-    <div className="login-visual" aria-hidden="true">
-      <div className="login-board">
-        <div className="board-labels"><span><i /> Formación</span><span>03 · Partner</span></div>
-        <div className="board-grid">
-          <div className="board-cross" />
-          <div className="board-center" />
-          <div className="board-fondo">FONDO</div>
-          {loginFormation.map(([left, top], i) => <span key={i}
-            className={`board-token ${tokenThemes[Math.floor(i / 4)]}${i === 6 ? ' board-token-selected' : ''}`}
-            style={{ left: left + '%', top: top + '%' }}>{athleteNumber(i + 1)}</span>)}
-          <div className="board-front"><ArrowDown size={14} /> FRENTE · JUECES</div>
-        </div>
-      </div>
-      <div className="board-timeline">
-        {['Entrada', 'Entrada', 'Partner', 'Partner', 'Baile'].map((name, i) => (
-          <span key={i} className={i === 2 ? 'board-octave active' : 'board-octave'}><small>{athleteNumber(i + 1)}</small>{name}</span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Login({ onLogin }: { onLogin: (session: Session) => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setError('');
-    setBusy(true);
-    try {
-      onLogin(await login(String(form.get('username')).trim(), String(form.get('password'))));
-    } catch (failure) {
-      setError(message(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="login-shell">
-      <section className="login-main">
-        <Brand />
-        <div className="login-content">
-          <h1>Inicia sesión</h1>
-          <p>Encuentra a tu equipo y monta tu rutina octava por octava.</p>
-          <form className="form-stack" onSubmit={handleLogin}>
-            <label className="field">Usuario
-              <input name="username" autoComplete="username" placeholder="Tu usuario" required autoFocus />
-            </label>
-            <label className="field">Contraseña
-              <input name="password" type="password" autoComplete="current-password" placeholder="Tu contraseña" required />
-            </label>
-            {error && <p className="error-text" role="alert">{error}</p>}
-            <button type="submit" className="btn btn-main w-full justify-between" disabled={busy}>
-              {busy ? 'Ingresando…' : 'Entrar a Pedana'} <ArrowRight size={18} />
-            </button>
-          </form>
-        </div>
-      </section>
-      <LoginMat />
-    </main>
-  );
-}
-
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-
-  return (
-    <dialog ref={dialog} className="modal" aria-labelledby="form-title"
-      onCancel={event => { event.preventDefault(); onClose(); }}
-      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <header className="modal-head">
-        <h2 id="form-title">{title}</h2>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={19} /></button>
-      </header>
-      {children}
-    </dialog>
-  );
-}
-
-function TeamHome({
-  team, onOpen, onCreated, refresh, pendingRoutine,
-}: {
-  team: TeamDetail;
-  onOpen: (id: number) => void;
-  onCreated: (routine: Routine) => void;
-  refresh: (team: TeamDetail) => void;
-  pendingRoutine: number | null;
-}) {
-  const [modal, setModal] = useState<'athlete' | 'routine' | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const canEdit = team.role !== 'viewer';
-  const numbers = new Set(team.athletes.map(athlete => athlete.number));
-  let nextNumber = 1;
-  while (numbers.has(nextNumber)) nextNumber++;
-  const athletes = [...team.athletes].sort((a, b) => a.number - b.number);
-
-  function openModal(type: 'athlete' | 'routine') {
-    setError('');
-    setModal(type);
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const name = String(form.get('name')).trim();
-    const participants = form.getAll('athlete').map(Number);
-    if (!name) {
-      setError('Escribe un nombre.');
-      return;
-    }
-    if (modal === 'routine' && participants.length === 0) {
-      setError('Selecciona al menos un deportista.');
-      return;
-    }
-    if (modal === 'routine' && participants.length > 100) {
-      setError('Selecciona hasta 100 deportistas para la rutina.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      if (modal === 'athlete') {
-        const athlete = await addAthlete(team.id, name, Number(form.get('number')));
-        refresh({ ...team, athletes: [...team.athletes, athlete] });
-      } else {
-        const routine = await addRoutine(team.id, name, participants);
-        refresh({ ...team, routines: [...team.routines, { id: routine.id, name: routine.name }] });
-        onCreated(routine);
-      }
-      setModal(null);
-    } catch (failure) {
-      setError(message(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="app-container dashboard">
-      <header className="team-hero">
-        <div>
-          <p>{team.club}</p>
-          <h1>{team.name}</h1>
-          <div className="hero-meta"><strong>{team.level}</strong><span>{roleNames[team.role]}</span></div>
-        </div>
-        <div className="hero-pattern" aria-hidden="true"><i /><i /><i /><i /><i /></div>
-      </header>
-      <div className="dashboard-grid">
-        <section className="panel" aria-labelledby="routine-list-heading">
-          <div className="panel-head">
-            <div><Layers3 size={19} /><h2 id="routine-list-heading">Rutinas</h2></div>
-            {canEdit && <button className="btn btn-main" onClick={() => openModal('routine')} disabled={!athletes.length}>
-              <Plus size={16} /> Nueva rutina
-            </button>}
-          </div>
-          {!team.routines.length ? <p className="empty">{athletes.length ? 'Este equipo todavía no tiene rutinas.' : 'Añade un deportista para crear la primera rutina.'}</p> :
-            <ul className="routine-list">
-              {team.routines.map(routine =>
-                <li key={routine.id}><button type="button" className="routine-item" onClick={() => onOpen(routine.id)} disabled={pendingRoutine !== null}>
-                  <span className="routine-icon"><Layers3 size={20} /></span>
-                  <strong>{routine.name}</strong>
-                  {pendingRoutine === routine.id ? <span className="muted">Abriendo…</span> : <ArrowUpRight size={20} />}
-                </button></li>)}
-            </ul>}
-        </section>
-        <section className="panel" aria-labelledby="athlete-list-heading">
-          <div className="panel-head">
-            <div><UsersRound size={20} /><h2 id="athlete-list-heading">Deportistas</h2><span className="text-count">{athletes.length}</span></div>
-            {canEdit && <button className="btn btn-quiet" onClick={() => openModal('athlete')}><Plus size={16} /> Añadir</button>}
-          </div>
-          {!athletes.length ? <p className="empty">Este equipo todavía no tiene deportistas.</p> :
-            <ul className="athlete-list">
-              {athletes.map((athlete, i) => <li key={athlete.id}><span className={`list-token ${tokenThemes[Math.floor(i / 4) % 3]}`}>{athleteNumber(athlete.number)}</span>{athlete.name}</li>)}
-            </ul>}
-        </section>
-      </div>
-      {modal && (
-        <Modal title={modal === 'athlete' ? 'Añadir deportista' : 'Nueva rutina'} onClose={() => { if (!busy) setModal(null); }}>
-          <form className="form-stack" onSubmit={submit}>
-            <label className="field">{modal === 'athlete' ? 'Nombre del deportista' : 'Nombre de la rutina'}
-              <input name="name" required maxLength={100} autoFocus />
-            </label>
-            {modal === 'athlete' ? <label className="field">Número
-              <input name="number" type="number" min={1} max={32767} defaultValue={nextNumber} required />
-            </label> :
-              <fieldset className="participant-fieldset">
-                <legend>Participantes</legend>
-                <div className="participant-list">
-                  {athletes.map(athlete => <label key={athlete.id}>
-                    <input name="athlete" type="checkbox" value={athlete.id} defaultChecked />
-                    <span>{athleteNumber(athlete.number)} · {athlete.name}</span>
-                  </label>)}
-                </div>
-              </fieldset>}
-            {error && <p className="error-text" role="alert">{error}</p>}
-            <button type="submit" className="btn btn-main" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>
-          </form>
-        </Modal>
-      )}
-    </main>
-  );
+function inviteFromUrl() {
+  return new URLSearchParams(location.search).get('invite') ?? /^\/invitaciones\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? null;
 }
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
+  const [clubId, setClubId] = useState<number | null>(null);
   const [teamId, setTeamId] = useState<number | null>(null);
   const [team, setTeam] = useState<TeamDetail | null>(null);
+  const [club, setClub] = useState<ClubDetail | null>(null);
   const [routine, setRoutine] = useState<Routine | null>(null);
+  const [page, setPage] = useState<Page>('teams');
   const [pendingRoutine, setPendingRoutine] = useState<number | null>(null);
+  const [inviteToken, setInviteToken] = useState(inviteFromUrl);
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
   const activeTeam = useRef<number | null>(null);
+  const activeClub = useRef<number | null>(null);
+  const clubIsAdmin = Boolean(session?.clubs?.some(item => item.id === clubId));
 
   function acceptSession(next: Session) {
     const preferred = selectionFromUrl();
-    const id = next.teams.find(item => item.id === preferred.team)?.id ?? next.teams[0]?.id ?? null;
-    storeSelection(id, id === preferred.team ? preferred.routine : undefined);
-    activeTeam.current = id;
+    const clubs = clubOptions(next);
+    const nextClub = clubs.find(item => item.id === preferred.club)?.id ??
+      next.teams.find(item => item.id === preferred.team)?.club_id ?? clubs[0]?.id ?? null;
+    const nextTeam = next.teams.find(item => item.id === preferred.team && item.club_id === nextClub)?.id ??
+      next.teams.find(item => item.club_id === nextClub)?.id ?? null;
+    const admin = next.clubs?.some(item => item.id === nextClub);
+    const landingPage = !admin && nextTeam ? 'athletes' : 'teams';
+    const nextPage = preferred.page && (preferred.page !== 'coaches' || admin) ? preferred.page : landingPage;
+    storeSelection(nextClub, nextTeam, nextPage, nextTeam === preferred.team ? preferred.routine : undefined);
+    if (activeTeam.current !== nextTeam || !next.user) {
+      setTeam(null);
+      setRoutine(null);
+      setPendingRoutine(null);
+    }
+    if (activeClub.current !== nextClub || !next.user) setClub(null);
+    activeTeam.current = nextTeam;
+    activeClub.current = nextClub;
     setSession(next);
-    setTeamId(id);
-    setTeam(null);
-    setRoutine(null);
+    setClubId(nextClub);
+    setTeamId(nextTeam);
+    setPage(nextPage);
     setError('');
+  }
+
+  function leaveInvite() {
+    const url = new URL(location.href);
+    url.searchParams.delete('invite');
+    if (url.pathname.startsWith('/invitaciones/')) url.pathname = '/';
+    history.replaceState(null, '', url);
+    setInviteToken(null);
   }
 
   useEffect(() => {
     let cancelled = false;
     getSession().then(next => { if (!cancelled) acceptSession(next); })
-      .catch(failure => { if (!cancelled) setError(message(failure)); });
+      .catch(failure => { if (!cancelled) setError(errorMessage(failure)); });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (clubId === null || !clubIsAdmin) return;
+    const id = clubId;
+    let cancelled = false;
+    getClub(id).then(next => { if (!cancelled) setClub(next); })
+      .catch(failure => { if (!cancelled) setError(errorMessage(failure)); });
+    return () => { cancelled = true; };
+  }, [clubId, clubIsAdmin]);
 
   useEffect(() => {
     if (teamId === null) return;
@@ -287,19 +120,19 @@ export function App() {
     let cancelled = false;
     async function loadTeam() {
       try {
-        const next = await getTeam(id);
+        const detail = await getTeam(id);
         if (cancelled) return;
-        setTeam(next);
-        const { routine: preferred } = selectionFromUrl();
-        if (!next.routines.some(item => item.id === preferred)) {
-          storeSelection(next.id);
+        setTeam(detail);
+        const preferred = selectionFromUrl();
+        if (!detail.routines.some(item => item.id === preferred.routine)) {
+          if (preferred.routine) storeSelection(detail.club_id, id, preferred.page ?? 'teams');
           return;
         }
-        setPendingRoutine(preferred);
-        const saved = await getRoutine(next.id, preferred);
+        setPendingRoutine(preferred.routine);
+        const saved = await getRoutine(id, preferred.routine);
         if (!cancelled) setRoutine(saved);
       } catch (failure) {
-        if (!cancelled) setError(message(failure));
+        if (!cancelled) setError(errorMessage(failure));
       } finally {
         if (!cancelled) setPendingRoutine(null);
       }
@@ -308,33 +141,77 @@ export function App() {
     return () => { cancelled = true; };
   }, [teamId]);
 
-  function chooseTeam(id: number) {
-    activeTeam.current = id;
-    storeSelection(id);
-    setTeamId(id);
-    setTeam(null);
+  function openPage(view: Page) {
+    storeSelection(clubId, teamId, view);
+    setPage(view);
+    setRoutine(null);
+    setError('');
+  }
+
+  function chooseTeam(id: number, view = page) {
+    storeSelection(clubId, id, view);
+    if (activeTeam.current !== id) {
+      activeTeam.current = id;
+      setTeam(null);
+      setTeamId(id);
+    }
     setRoutine(null);
     setPendingRoutine(null);
+    setPage(view);
     setError('');
+  }
+
+  function chooseClub(id: number) {
+    if (!session || id === clubId) return;
+    const first = session.teams.find(item => item.club_id === id)?.id ?? null;
+    activeClub.current = id;
+    setClubId(id);
+    setClub(null);
+    if (first) chooseTeam(first, 'teams');
+    else {
+      activeTeam.current = null;
+      setTeamId(null);
+      setTeam(null);
+      openPage('teams');
+    }
+    storeSelection(id, first, 'teams');
   }
 
   function updateTeam(next: TeamDetail) {
     if (activeTeam.current === next.id) setTeam(next);
   }
 
-  async function openRoutine(team: number, id: number) {
+  function updateClub(next: ClubDetail) {
+    if (activeClub.current === next.id) setClub(next);
+  }
+
+  async function onNewTeam(next: ClubDetail) {
+    updateClub(next);
+    const updated = await getSession();
+    if (activeClub.current === next.id) acceptSession(updated);
+  }
+
+  function routineCreated(next: Routine) {
+    if (activeTeam.current !== teamId) return;
+    storeSelection(clubId, teamId, 'routines', next.id);
+    setPage('routines');
+    setRoutine(next);
+  }
+
+  async function openRoutine(before: TeamDetail, id: number) {
     setError('');
     setPendingRoutine(id);
     try {
-      const next = await getRoutine(team, id);
-      if (activeTeam.current === team) {
-        storeSelection(team, id);
+      const next = await getRoutine(before.id, id);
+      if (activeTeam.current === before.id) {
+        storeSelection(before.club_id, before.id, 'routines', id);
+        setPage('routines');
         setRoutine(next);
       }
     } catch (failure) {
-      if (activeTeam.current === team) setError(message(failure));
+      if (activeTeam.current === before.id) setError(errorMessage(failure));
     } finally {
-      if (activeTeam.current === team) setPendingRoutine(null);
+      if (activeTeam.current === before.id) setPendingRoutine(null);
     }
   }
 
@@ -344,7 +221,7 @@ export function App() {
     try {
       acceptSession(await logout());
     } catch (failure) {
-      setError(message(failure));
+      setError(errorMessage(failure));
     } finally {
       setLoggingOut(false);
     }
@@ -353,56 +230,89 @@ export function App() {
   if (!session) return <main className="status-page"><Brand />
     {error ? <p className="error-text" role="alert">{error}</p> : <p className="muted" role="status">Cargando Pedana…</p>}
   </main>;
-  if (!session.user) return <Login onLogin={acceptSession} />;
+  if (!session.user || inviteToken) return <Auth session={session} onSession={acceptSession} inviteToken={inviteToken} onLeaveInvite={leaveInvite} />;
 
   function guardRoutineUpdate(team: number, saved: Routine) {
-    if (activeTeam.current === team) {
-      setRoutine(previous => previous?.id === saved.id ? saved : previous);
-    }
+    if (activeTeam.current === team) setRoutine(previous => previous?.id === saved.id ? saved : previous);
     return saved;
   }
 
+  const clubs = clubOptions(session);
+  const selectedClub = clubs.find(item => item.id === clubId);
+  const teams = session.teams.filter(item => item.club_id === clubId);
+  const label = pages.find(item => item.id === page)?.label;
+  const user = session.user;
+  const userControls = <div className="header-user">
+    <span>{user.name}</span><span className="avatar" aria-hidden="true">{initials(user.name)}</span>
+    <button type="button" className="btn btn-quiet" onClick={leave} disabled={loggingOut}><LogOut size={15} /> Salir</button>
+  </div>;
+
+  if (team && routine) return <>
+    <header className="editor-bar">
+      <div className="editor-bar-main">
+        <button type="button" className="brand-link" onClick={() => openPage('routines')} aria-label="Ir a rutinas"><Brand /></button>
+        <span className="editor-crumb">{team.club} / {team.name} / {team.level}</span>
+      </div>
+      {userControls}
+    </header>
+    {error && <div className="app-container app-error"><p className="error-text" role="alert">{error}</p></div>}
+    <Editor key={team.id + ':' + routine.id} routine={routine} readOnly={team.role === 'viewer'}
+      onBack={() => openPage('routines')}
+      onSave={async (octave: number, positions: Position[]) =>
+        guardRoutineUpdate(team.id, await savePositions(team.id, routine.id, octave, positions))}
+      onAdd={async (name: string, source?: number) =>
+        guardRoutineUpdate(team.id, await addOctave(team.id, routine.id, name, source))} />
+  </>;
+
   return (
-    <>
-      <header className="app-header">
-        <div className="app-container header-inner">
-          <Brand />
-          <div className="header-actions">
-            {session.teams.length > 1 ? (
+    <div className="club-shell">
+      <aside className="club-side">
+        <button type="button" className="brand-link" onClick={() => openPage('teams')} aria-label="Ir a equipos"><Brand /></button>
+        {selectedClub && (clubs.length > 1 ?
+          <label className="club-identity">
+            <span className="avatar" aria-hidden="true">{initials(selectedClub.name)}</span>
+            <select aria-label="Club" value={clubId ?? ''} onChange={event => chooseClub(Number(event.target.value))}>
+              {clubs.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select><ChevronDown size={15} aria-hidden="true" />
+          </label> :
+          <div className="club-identity">
+            <span className="avatar" aria-hidden="true">{initials(selectedClub.name)}</span>
+            <div><strong>{selectedClub.name}</strong><small>{selectedClub.city || 'Club de cheerleading'}</small></div>
+          </div>)}
+        <nav className="club-nav" aria-label="Gestión del club">
+          {pages.filter(item => item.id !== 'coaches' || clubIsAdmin).map(item =>
+            <button key={item.id} type="button" onClick={() => openPage(item.id)} aria-current={item.id === page ? 'page' : undefined}>
+              <item.icon size={18} aria-hidden="true" /><span>{item.label}</span>
+            </button>
+          )}
+        </nav>
+      </aside>
+      <main className="club-main">
+        <header className="club-top">
+          <div className="club-crumb">
+            <span>{page === 'athletes' || page === 'routines' ? team?.name ?? 'Equipo' : 'Club'} / {label}</span>
+            {teams.length > 1 && (page === 'athletes' || page === 'routines') && (
               <label className="team-switch"><span className="sr-only">Equipo</span>
                 <select value={teamId ?? ''} onChange={event => chooseTeam(Number(event.target.value))}>
-                  {session.teams.map(item => <option key={item.id} value={item.id}>{item.club} · {item.level} · {item.name}</option>)}
+                  {teams.map(item => <option key={item.id} value={item.id}>{item.name} · {item.level}</option>)}
                 </select><ChevronDown size={15} aria-hidden="true" />
               </label>
-            ) : team && <span className="header-team">{team.club} · {team.level}</span>}
-            <span className="header-user">{session.user.name || session.user.username}</span>
-            <button type="button" className="btn btn-quiet" onClick={leave} disabled={loggingOut}>
-              <LogOut size={16} /> Salir
-            </button>
+            )}
           </div>
+          {userControls}
+        </header>
+        <div className="club-content">
+          {error && <p className="error-text" role="alert">{error}</p>}
+          {!selectedClub ? <p className="empty">Tu cuenta todavía no tiene un equipo asignado.</p> :
+            <ClubPanels key={String(clubId) + ':' + String(teamId) + ':' + page}
+              page={page} club={selectedClub} clubDetail={club} isAdmin={clubIsAdmin}
+              teams={teams} team={team} teamPending={teamId !== null && !team && !error}
+              pendingRoutine={pendingRoutine}
+              onChooseTeam={id => chooseTeam(id, 'athletes')}
+              onUpdateTeam={updateTeam} onUpdateClub={updateClub} onNewTeam={onNewTeam}
+              onOpenRoutine={id => { if (team) void openRoutine(team, id); }} onNewRoutine={routineCreated} />}
         </div>
-      </header>
-      {error && <div className="app-container app-error"><p className="error-text" role="alert">{error}</p></div>}
-      {!session.teams.length ? <main className="app-container empty">Tu cuenta todavía no tiene un equipo asignado.</main> :
-        !team ? !error && <main className="app-container empty" role="status">Cargando equipo…</main> :
-        routine ? (
-          <Editor
-            key={team.id + ':' + routine.id}
-            routine={routine}
-            readOnly={team.role === 'viewer'}
-            onBack={() => { storeSelection(team.id); setRoutine(null); }}
-            onSave={async (octave: number, positions: Position[]) =>
-              guardRoutineUpdate(team.id, await savePositions(team.id, routine.id, octave, positions))}
-            onAdd={async (name: string, source?: number) =>
-              guardRoutineUpdate(team.id, await addOctave(team.id, routine.id, name, source))}
-          />
-        ) : <TeamHome key={team.id} team={team} onOpen={id => { void openRoutine(team.id, id); }}
-          onCreated={created => {
-            if (activeTeam.current !== team.id) return;
-            storeSelection(team.id, created.id);
-            setRoutine(created);
-          }}
-          refresh={updateTeam} pendingRoutine={pendingRoutine} />}
-    </>
+      </main>
+    </div>
   );
 }

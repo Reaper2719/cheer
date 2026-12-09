@@ -1,10 +1,12 @@
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 class Club(models.Model):
     name = models.CharField(max_length=100)
+    city = models.CharField(max_length=100, blank=True)
 
     def __str__(self):
         return self.name
@@ -17,6 +19,22 @@ class Team(models.Model):
 
     def __str__(self):
         return f"{self.club} · {self.name}"
+
+
+class ClubMembership(models.Model):
+    class Role(models.TextChoices):
+        ADMIN = "admin", "Administrador del club"
+
+    club = models.ForeignKey(Club, on_delete=models.CASCADE, related_name="memberships")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="club_memberships")
+    role = models.CharField(max_length=10, choices=Role.choices, default=Role.ADMIN)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["club", "user"], name="unique_club_membership"),
+            models.CheckConstraint(condition=models.Q(role="admin"), name="known_club_role"),
+        ]
 
 
 class Membership(models.Model):
@@ -51,3 +69,26 @@ class Athlete(models.Model):
 
     def __str__(self):
         return f"{self.number:02} · {self.name}"
+
+
+class Invitation(models.Model):
+    club = models.ForeignKey(Club, on_delete=models.CASCADE, related_name="invitations")
+    teams = models.ManyToManyField(Team, related_name="invitations")
+    email = models.EmailField()
+    token_digest = models.CharField(max_length=64, unique=True, editable=False)
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    accepted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def status(self):
+        if self.revoked_at:
+            return "revoked"
+        if self.accepted_at:
+            return "accepted"
+        if self.expires_at <= timezone.now():
+            return "expired"
+        return "pending"

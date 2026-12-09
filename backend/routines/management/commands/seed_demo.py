@@ -6,7 +6,7 @@ from django.db import transaction
 
 from routines.models import Routine
 from routines.services import add_octave, create_routine, initial_grid, replace_positions
-from teams.models import Athlete, Club, Membership, Team
+from teams.models import Athlete, Club, ClubMembership, Membership, Team
 
 
 def example_formations():
@@ -47,6 +47,8 @@ class Command(BaseCommand):
             level="Nivel 1",
             count=12,
             password=password,
+            city="Cali, Colombia",
+            club_admin=True,
         )
         leonas = self.seed_team(
             username="valeria",
@@ -74,8 +76,8 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS("Demo disponible para diego y valeria con la contraseña configurada al crearlas."))
 
-    def seed_team(self, *, username, first_name, club_name, team_name, level, count, password):
-        club, _ = Club.objects.get_or_create(name=club_name)
+    def seed_team(self, *, username, first_name, club_name, team_name, level, count, password, city="", club_admin=False):
+        club, _ = Club.objects.get_or_create(name=club_name, defaults={"city": city})
         team, _ = Team.objects.get_or_create(club=club, name=team_name, level=level)
         user, created = get_user_model().objects.get_or_create(username=username, defaults={"first_name": first_name})
         if created:
@@ -84,6 +86,8 @@ class Command(BaseCommand):
         elif not Membership.objects.filter(user=user, team=team).exists():
             raise CommandError(f"La cuenta {username} ya existe y pertenece a otra configuración.")
         Membership.objects.get_or_create(user=user, team=team, defaults={"role": Membership.Role.COACH})
+        if club_admin:
+            ClubMembership.objects.get_or_create(user=user, club=club)
         for number in range(1, count + 1):
             Athlete.objects.get_or_create(team=team, number=number, defaults={"name": f"Deportista {number:02}"})
         return team
