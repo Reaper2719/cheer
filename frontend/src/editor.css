@@ -1,0 +1,86 @@
+.ped-editor {
+  --ped-ink: #26372d;
+  --ped-mute: #58685b;
+  --ped-border: #d5dfd2;
+  --ped-paper: #fff;
+  --ped-soft: #f5f7ef;
+  --ped-forest: #31563c;
+  --ped-lime: #e5f1c9;
+  color: var(--ped-ink);
+  display: grid;
+  gap: 1rem;
+  padding-block: clamp(1rem, 3vw, 2rem) 2rem;
+}
+.ped-editor-heading, .ped-editor-title, .ped-timeline-head, .ped-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.ped-editor-heading, .ped-editor-title, .ped-timeline-head { flex-wrap: wrap; }
+.ped-editor-title { justify-content: flex-start; }
+.ped-editor-title h1 { font-size: clamp(1.65rem, 3vw, 2.45rem); letter-spacing: -.055em; line-height: 1.15; font-weight: 760; }
+.ped-back, .ped-save-state, .ped-panel-heading span, .ped-panel-heading small { display: inline-flex; align-items: center; gap: .45rem; }
+.ped-back { color: var(--ped-mute); font-size: .84rem; margin-bottom: .55rem; cursor: pointer; }
+.ped-back:hover { text-decoration: underline; }
+.ped-save-state { font-size: .78rem; color: var(--ped-mute); }
+.ped-save-state span { width: 7px; height: 7px; background: #739158; border-radius: 50%; }
+.ped-octave-tag { color: var(--ped-forest); background: var(--ped-lime); border: 1px solid #c8dca3; border-radius: 2rem; padding: .34rem .65rem; font-size: .75rem; font-weight: 650; }
+.ped-editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 235px); gap: 1rem; align-items: start; }
+.ped-mat-card, .ped-roster, .ped-timeline { background: var(--ped-paper); border: 1px solid var(--ped-border); border-radius: 12px; min-width: 0; }
+.ped-panel-heading { min-height: 46px; padding: .65rem .9rem; border-bottom: 1px solid var(--ped-border); font-size: .92rem; font-weight: 690; }
+.ped-panel-heading small { font-size: .75rem; color: var(--ped-mute); font-weight: 500; }
+.ped-panel-heading b { border-radius: 1rem; min-width: 27px; padding: 0 .3rem; text-align: center; font-size: .74rem; color: var(--ped-mute); background: var(--ped-soft); }
+.ped-mat-shell { padding: .52rem .7rem .56rem; background: #edf1e8; border-radius: 0 0 12px 12px; }
+.ped-mat { display: block; width: 100%; border-radius: 7px; overflow: hidden; background: radial-gradient(ellipse at 50% 42%, #2b4937, #19382c 77%); }
+.ped-orientation { text-align: center; font: 700 .65rem/1.5 ui-monospace, monospace; letter-spacing: .10em; text-transform: uppercase; color: var(--ped-mute); padding-bottom: .3rem; }
+.ped-orientation-front { color: var(--ped-forest); padding-top: .3rem; padding-bottom: 0; }
+.ped-athlete { cursor: pointer; user-select: none; outline: 0; }
+.ped-athlete.is-draggable { cursor: grab; touch-action: none; }
+.ped-athlete.is-draggable:active { cursor: grabbing; }
+.ped-athlete:focus-visible circle:last-of-type { stroke: white; stroke-width: 2px; }
+.ped-athlete text { fill: #1b3026; font: 750 16px/1 ui-monospace, monospace; pointer-events: none; }
+.ped-roster-list { padding: .55rem; display: grid; gap: .15rem; max-height: 415px; overflow-y: auto; }
+.ped-roster-list button { display: flex; gap: .55rem; align-items: center; text-align: left; font-size: .79rem; cursor: pointer; border: 1px solid transparent; padding: .22rem .35rem; border-radius: 6px; min-height: 33px; }
+.ped-roster-list button[aria-pressed=true] { border-color: #bfceae; background: #f0f5e7; }
+.ped-roster-number { flex: 0 0 25px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; color: #23382c; font: 700 .66rem/1 ui-monospace, monospace; }
+.ped-timeline { padding: .78rem .9rem; display: grid; gap: .72rem; }
+.ped-timeline-head h2 { font-size: .98rem; font-weight: 730; }
+.ped-timeline-head small { font-size: .74rem; color: var(--ped-mute); }
+.ped-timeline-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.ped-btn { display: inline-flex; align-items: center; justify-content: center; gap: .32rem; border-radius: 6px; border: 1px solid var(--ped-border); color: var(--ped-ink); background: var(--ped-paper); cursor: pointer; padding: .42rem .58rem; min-height: 35px; font-size: .76rem; white-space: nowrap; font-weight: 650; }
+.ped-btn:hover { background: var(--ped-soft); }
+.ped-btn.ped-primary { background: var(--ped-forest); border-color: var(--ped-forest); color: #fff; }
+.ped-btn.ped-primary:hover { background: #25472f; }
+.ped-btn:disabled { opacity: .48; cursor: default; }
+.ped-frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .4rem; }
+.ped-frame { display: grid; gap: .1rem; text-align: left; padding: .43rem .55rem; min-height: 51px; border-radius: 6px; border: 1px solid var(--ped-border); background: var(--ped-soft); cursor: pointer; }
+.ped-frame[aria-pressed=true] { background: var(--ped-lime); border-color: #739158; box-shadow: inset 0 0 0 1px #739158; }
+.ped-frame b { font: 760 .86rem/1.3 ui-monospace, monospace; }
+.ped-frame span { font-size: .72rem; color: var(--ped-mute); overflow-wrap: anywhere; }
+.ped-playback { display: flex; flex-wrap: wrap; gap: .45rem .75rem; align-items: end; border-top: 1px solid var(--ped-border); padding-top: .65rem; }
+.ped-scrub, .ped-speed { display: grid; gap: .15rem; color: var(--ped-mute); font-size: .71rem; }
+.ped-scrub { flex: 1; min-width: min(140px, 100%); }
+.ped-scrub input { width: 100%; min-height: 31px; accent-color: var(--ped-forest); }
+.ped-speed select, .ped-modal input { background: var(--ped-paper); color: var(--ped-ink); border: 1px solid var(--ped-border); border-radius: 6px; min-height: 35px; padding: .3rem .5rem; }
+.ped-editor-error { color: #992f27; font-size: .82rem; }
+.ped-modal::backdrop { background: #14241bae; }
+.ped-modal { margin: auto; color: var(--ped-ink); background: var(--ped-paper); width: min(calc(100% - 2rem), 410px); padding: 1rem; border-radius: 12px; }
+.ped-modal h2 { font-size: 1.2rem; font-weight: 720; margin-bottom: .65rem; }
+.ped-modal form, .ped-modal label { display: grid; gap: .4rem; font-size: .82rem; }
+.ped-modal form { gap: .7rem; }
+.ped-modal .ped-timeline-actions { justify-content: flex-end; }
+@media (max-width: 750px) {
+  .ped-editor-layout { grid-template-columns: minmax(0, 1fr); }
+  .ped-roster-list { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); max-height: 148px; }
+  .ped-panel-heading small { font-size: .68rem; }
+}
+@media (max-width: 370px) {
+  .ped-panel-heading small svg { display: none; }
+  .ped-frames { grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); }
+}
+@media (max-width: 520px) {
+  .ped-athlete .ped-athlete-disc { r: 23px; }
+  .ped-athlete .ped-athlete-ring { r: 27px; }
+  .ped-athlete text { font-size: 22px; }
+}
