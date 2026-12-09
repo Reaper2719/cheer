@@ -32,6 +32,16 @@ export interface TeamDetail extends Team {
   routines: Pick<Routine, 'id' | 'name'>[];
 }
 
+export interface TeamOverview extends Team {
+  athlete_count: number;
+  routine_count: number;
+  preview: {
+    routine_name: string;
+    octave_name: string;
+    positions: { number: number; x: number; y: number }[];
+  } | null;
+}
+
 export interface Session {
   user: { username: string; name: string; id?: number; email?: string } | null;
   teams: Team[];
@@ -123,6 +133,7 @@ async function api<T>(path: string, method = 'GET', data?: unknown): Promise<T> 
     const payload: unknown = await response.json().catch(() => null);
     throw new ApiError(response.status, errorMessage(payload) || 'No se pudo completar la solicitud.');
   }
+  if (response.status === 204) return undefined as T;
   return await response.json() as T;
 }
 
@@ -148,8 +159,6 @@ async function normalizeRoutine(request: Promise<Routine>) {
 export const getSession = () => api<Session>('/session/');
 export const login = (username: string, password: string) => api<Session>('/login/', 'POST', { username, password });
 export const logout = () => api<Session>('/logout/', 'POST');
-export const registerClub = (data: { club_name: string; city: string; name: string; email: string; password: string }) =>
-  api<Session>('/register-club/', 'POST', data);
 export const getClub = (club: number) => api<ClubDetail>(`/clubs/${club}/`);
 export const addTeam = (club: number, name: string, level: string) =>
   api<ClubDetail>(`/clubs/${club}/teams/`, 'POST', { name, level });
@@ -164,10 +173,13 @@ export const revokeInvitation = (club: number, invitation: number) =>
 export const updateCoach = (club: number, coach: number, team_ids: number[]) =>
   api<ClubDetail>(`/clubs/${club}/coaches/${coach}/`, 'PATCH', { team_ids });
 export const getTeam = (team: number) => api<TeamDetail>(`/teams/${team}/`);
+export const getTeamOverview = () => api<TeamOverview[]>('/teams/overview/');
 export const addAthlete = (team: number, name: string, number: number) =>
   api<Athlete>(`/teams/${team}/athletes/`, 'POST', { name, number });
 export const renameAthlete = (team: number, athlete: number, name: string) =>
   api<Athlete>(`/teams/${team}/athletes/${athlete}/`, 'PATCH', { name });
+export const removeAthlete = (team: number, athlete: number) =>
+  api<void>(`/teams/${team}/athletes/${athlete}/`, 'DELETE');
 export const addRoutine = (team: number, name: string, athlete_ids: number[]) =>
   normalizeRoutine(api<Routine>(`/teams/${team}/routines/`, 'POST', { name, athlete_ids }));
 export const getRoutine = (team: number, routine: number) => normalizeRoutine(api<Routine>(routinePath(team, routine)));

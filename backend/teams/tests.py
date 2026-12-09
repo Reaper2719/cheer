@@ -56,7 +56,38 @@ class AthleteRenameTests(TestCase):
         self.assertRedirects(self.client.get(url), reverse("admin:login") + f"?next={url}", fetch_redirect_response=False)
         self.client.force_login(self.admin)
         self.assertContains(self.client.get(reverse("admin:auth_user_changelist")), "Administración de plataforma")
-        self.assertEqual(self.client.post(url, {"name": "Lina", "_save": "1"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"name": "Lina", "active": "on", "_save": "1"}).status_code, 302)
         self.athlete.refresh_from_db()
         self.assertEqual((self.athlete.name, self.athlete.number), ("Lina", 3))
         self.assertEqual(self.routine.participants.get().name, "Lina")
+
+    def test_retire_keeps_saved_octaves_but_removes_athlete_from_new_routines(self):
+        client = APIClient()
+        url = f"/api/teams/{self.team.pk}/athletes/{self.athlete.pk}/"
+        client.force_login(self.viewer)
+        self.assertEqual(client.delete(url).status_code, 403)
+        client.force_login(self.coach)
+        self.assertEqual(client.delete(f"/api/teams/{self.other_team.pk}/athletes/{self.other_athlete.pk}/").status_code, 404)
+        self.assertEqual(client.delete(url).status_code, 204)
+        self.assertEqual(client.delete(url).status_code, 204)
+
+        self.athlete.refresh_from_db()
+        self.assertFalse(self.athlete.active)
+        self.assertEqual(client.get(f"/api/teams/{self.team.pk}/").json()["athletes"], [])
+        response = client.post(
+            f"/api/teams/{self.team.pk}/routines/",
+            {"name": "Otra rutina", "athlete_ids": [self.athlete.pk]}, format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.routine.participants.get().athlete_id, self.athlete.pk)
+        self.assertEqual(self.routine.octaves.filter(positions__participant__athlete=self.athlete).count(), 2)
+
+        cards = client.get("/api/teams/overview/").json()
+        self.assertEqual([card["id"] for card in cards], [self.team.pk])
+        self.assertEqual(cards[0]["athlete_count"], 0)
+        self.assertEqual(cards[0]["routine_count"], 1)
+        self.assertEqual(cards[0]["preview"]["positions"], [{"number": 3, "x": 0.5, "y": 0.5}])
+        response = client.post(
+            f"/api/teams/{self.team.pk}/athletes/", {"name": "Nueva integrante", "number": 3}, format="json",
+        )
+        self.assertEqual(response.status_code, 201)

@@ -12,25 +12,19 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
-from teams.access import TeamAccess, club_memberships, team_info
-from teams.models import Club, ClubMembership, Invitation, Membership, Team
+from teams.access import club_memberships, team_accesses, team_info
+from teams.models import Club, Invitation, Membership
 from teams.presentation import club_info, club_team_info
 
 from .identity import create_account, normalize_email, user_by_email
-from .serializers import ClubRegistrationInput, LoginInput, NewAccountInput
+from .serializers import LoginInput, NewAccountInput
 
 
 def session_data(user):
     if not user.is_authenticated:
         return {"user": None, "teams": [], "clubs": []}
     clubs = list(club_memberships(user).select_related("club").order_by("club__name", "club_id"))
-    access = {
-        item.team_id: item
-        for item in Membership.objects.filter(user=user, active=True).select_related("team__club")
-    }
-    for team in Team.objects.filter(club_id__in=[item.club_id for item in clubs]).select_related("club"):
-        access[team.pk] = TeamAccess(team, Membership.Role.ADMIN)
-    sorted_access = sorted(access.values(), key=lambda item: (item.team.name.casefold(), item.team.pk))
+    access = team_accesses(user, [item.club_id for item in clubs])
     return {
         "user": {
             "id": user.pk,
@@ -38,7 +32,7 @@ def session_data(user):
             "name": user.get_full_name() or user.get_username(),
             "email": user.email,
         },
-        "teams": [team_info(membership) for membership in sorted_access],
+        "teams": [team_info(membership) for membership in access],
         "clubs": [club_info(membership.club) for membership in clubs],
     }
 
@@ -97,28 +91,6 @@ def login_view(request):
 def logout_view(request):
     logout(request)
     return JsonResponse(session_data(request.user))
-
-
-@never_cache
-@require_POST
-@csrf_protect
-@transaction.atomic
-def register_club(request):
-    if request.user.is_authenticated:
-        return JsonResponse({"detail": "Cierra sesión para registrar un club con una cuenta nueva."}, status=409)
-    data, error = parse_fields(request, ClubRegistrationInput)
-    if error is not None:
-        return error
-    club_name = data.pop("club_name")
-    city = data.pop("city")
-    try:
-        user = create_account(**data)
-    except ValidationError as error:
-        return JsonResponse(error.message_dict, status=400)
-    club = Club.objects.create(name=club_name, city=city)
-    ClubMembership.objects.create(club=club, user=user)
-    login(request, user)
-    return JsonResponse(session_data(user), status=201)
 
 
 def invitation_not_available():

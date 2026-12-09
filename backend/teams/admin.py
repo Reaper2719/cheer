@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
@@ -8,10 +9,20 @@ from .models import Athlete, Club, ClubMembership, Invitation, Membership, Team
 from .services import rename_athlete
 
 
+class SchoolDirectorInline(admin.TabularInline):
+    model = ClubMembership
+    fields = ("user", "active")
+    autocomplete_fields = ("user",)
+    verbose_name = "Director de escuela"
+    verbose_name_plural = "Directores de escuela"
+    extra = 1
+
+
 @admin.register(Club)
 class ClubAdmin(admin.ModelAdmin):
     list_display = ("name", "city")
     search_fields = ("name", "city")
+    inlines = (SchoolDirectorInline,)
 
 
 @admin.register(Team)
@@ -23,10 +34,21 @@ class TeamAdmin(admin.ModelAdmin):
     autocomplete_fields = ("club",)
 
 
+class AthleteAdminForm(forms.ModelForm):
+    def clean_active(self):
+        active = self.cleaned_data["active"]
+        if active and self.instance.pk and Athlete.objects.filter(
+            team_id=self.instance.team_id, number=self.instance.number, active=True,
+        ).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Otro deportista activo ya tiene este número.")
+        return active
+
+
 @admin.register(Athlete)
 class AthleteAdmin(admin.ModelAdmin):
-    list_display = ("number", "name", "team")
-    list_filter = ("team__club", "team")
+    form = AthleteAdminForm
+    list_display = ("number", "name", "team", "active")
+    list_filter = ("team__club", "team", "active")
     list_select_related = ("team__club",)
     search_fields = ("name", "team__name", "team__club__name")
     autocomplete_fields = ("team",)
@@ -36,7 +58,10 @@ class AthleteAdmin(admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         if change:
-            rename_athlete(obj.pk, obj.name)
+            athlete = rename_athlete(obj.pk, obj.name)
+            if athlete.active != obj.active:
+                athlete.active = obj.active
+                athlete.save(update_fields=["active"])
         else:
             super().save_model(request, obj, form, change)
 
@@ -133,7 +158,7 @@ class PlatformUserAdmin(UserAdmin):
         if user.is_staff and user.is_superuser:
             return "Superusuario"
         if user.active_clubs:
-            return "Administrador de club"
+            return "Director de escuela"
         return ", ".join(sorted({membership.get_role_display() for membership in user.active_teams})) or "Sin membresía"
 
     @admin.display(description="Clubes")

@@ -25,9 +25,6 @@
 .auth-form { display: grid; gap: 14px; margin-top: 23px; }
 .auth-form fieldset { display: grid; gap: 11px; min-width: 0; padding: 0; border: 0; }
 .auth-form legend { color: #1d40b5; margin-bottom: 8px; font-size: .75rem; font-weight: 740; text-transform: uppercase; }
-.auth-registration fieldset + fieldset { margin-top: 10px; padding-top: 13px; border-top: 1px solid var(--auth-line); }
-.auth-registration fieldset + fieldset legend { float: left; margin-bottom: 0; }
-.auth-field-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 12px; }
 .auth-field { display: grid; gap: 5px; min-width: 0; font-size: .83rem; font-weight: 650; }
 .auth-field input { width: 100%; min-height: 43px; min-width: 0; padding: 9px 12px; background: white; border: 1px solid #cfdaf0; border-radius: 8px; color: var(--auth-navy); font-size: .91rem; font-weight: 470; }
 .auth-field input::placeholder { color: #64748e; }
@@ -107,5 +104,5 @@
   .auth-transition { font-size: .74rem; }
 }
 @media (max-width: 350px) {
-  .auth-field-pair, .auth-formation-layout { grid-template-columns: minmax(0, 1fr); }
+  .auth-formation-layout { grid-template-columns: minmax(0, 1fr); }
 }

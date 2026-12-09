@@ -1,6 +1,6 @@
 # Pedana
 
-Editor de formaciones de cheerleading. Los clubes registran sus equipos e invitan a entrenadores por nivel. Cada entrenador trabaja con los deportistas y rutinas de sus equipos. Las formaciones se guardan por octava y el editor reproduce los desplazamientos entre posiciones consecutivas.
+Editor de formaciones de cheerleading. Los directores de escuela gestionan sus equipos e invitan a entrenadores por nivel. Cada entrenador trabaja con los deportistas y rutinas de sus equipos. Las formaciones se guardan por octava y el editor reproduce los desplazamientos entre posiciones consecutivas.
 
 ## Arquitectura
 
@@ -32,9 +32,9 @@ Requiere Python 3.12, Node 22 o posterior y Docker Compose.
 
 ## Clubes, invitaciones y edición de deportistas
 
-1. En la pantalla de inicio, elige **Registra tu club**. La cuenta que lo registra administra sus equipos y accesos.
-2. Crea un equipo e indica su nivel. En **Entrenadores → Invitar entrenador**, selecciona el equipo o los equipos y genera la invitación. En local, copia el enlace para probarlo en otro perfil o ventana privada del mismo navegador.
-3. En **Deportistas → Editar**, cambia el nombre. El número y las posiciones se conservan en las rutinas.
+1. Desde **Django Admin**, crea la cuenta del director en **Usuarios**. Luego crea o abre el club y añade esa cuenta en **Directores de escuela**. Una vez asignada, esa persona inicia sesión en Pedana.
+2. Desde **Equipos**, el director crea un equipo e indica su nivel. En **Entrenadores → Invitar entrenador**, selecciona sus equipos y genera la invitación. En local, copia el enlace para probarlo en otro perfil o ventana privada del mismo navegador.
+3. Abre **Deportistas** en la tarjeta del equipo para buscar, editar nombres o retirar integrantes. Los retirados se conservan en las rutinas existentes y se excluyen de las nuevas. Desde Django Admin se pueden volver a activar cuando su número esté libre. Abre **Rutinas** en la misma tarjeta para acceder a las formaciones.
 
 Las invitaciones duran siete días y se pueden usar una vez. Para compartirlas con entrenadores en otros dispositivos, configura `PEDANA_PUBLIC_ORIGIN` con la URL de una instalación a la que todos puedan entrar. Activa el envío por correo con `PEDANA_SEND_INVITATION_EMAIL=1` y configura `PEDANA_EMAIL_HOST`, `PEDANA_EMAIL_PORT`, `PEDANA_EMAIL_HOST_USER`, `PEDANA_EMAIL_HOST_PASSWORD` y `PEDANA_FROM_EMAIL`. Por defecto el correo usa TLS. Para SMTP con SSL, usa `PEDANA_EMAIL_USE_TLS=0` y `PEDANA_EMAIL_USE_SSL=1`.
 

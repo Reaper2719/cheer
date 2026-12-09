@@ -60,18 +60,19 @@ class Command(BaseCommand):
             password=password,
         )
         if not halcones.routines.filter(name="Rutina de competencia").exists():
-            routine = self.setup_routine(halcones, "Rutina de competencia")
-            for index, (name, points) in enumerate(example_formations()):
-                octave = routine.octaves.get(order=1) if index == 0 else add_octave(routine, name)
-                replace_positions(
-                    routine,
-                    octave,
-                    [
-                        {"participant_id": participant.pk, "x": x, "y": y}
-                        for participant, (x, y) in zip(routine.participants.all(), points, strict=True)
-                    ],
-                )
-        if not leonas.routines.filter(name="Rutina de apertura").exists():
+            if halcones.athletes.filter(active=True).count() == 12:
+                routine = self.setup_routine(halcones, "Rutina de competencia")
+                for index, (name, points) in enumerate(example_formations()):
+                    octave = routine.octaves.get(order=1) if index == 0 else add_octave(routine, name)
+                    replace_positions(
+                        routine,
+                        octave,
+                        [
+                            {"participant_id": participant.pk, "x": x, "y": y}
+                            for participant, (x, y) in zip(routine.participants.all(), points, strict=True)
+                        ],
+                    )
+        if not leonas.routines.filter(name="Rutina de apertura").exists() and leonas.athletes.filter(active=True).exists():
             self.setup_routine(leonas, "Rutina de apertura")
 
         self.stdout.write(self.style.SUCCESS("Demo disponible para diego y valeria con la contraseña configurada al crearlas."))
@@ -89,8 +90,9 @@ class Command(BaseCommand):
         if club_admin:
             ClubMembership.objects.get_or_create(user=user, club=club)
         for number in range(1, count + 1):
-            Athlete.objects.get_or_create(team=team, number=number, defaults={"name": f"Deportista {number:02}"})
+            if not team.athletes.filter(number=number).exists():
+                Athlete.objects.create(team=team, number=number, name=f"Deportista {number:02}")
         return team
 
     def setup_routine(self, team, name) -> Routine:
-        return create_routine(team, name, list(team.athletes.values_list("pk", flat=True)))
+        return create_routine(team, name, list(team.athletes.filter(active=True).values_list("pk", flat=True)))

@@ -1,15 +1,17 @@
-import { ArrowRight, ArrowUpRight, Copy, Plus, UserPlus } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Copy, Plus, Search, UserPlus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { addAthlete, addRoutine, addTeam, inviteCoach, renameAthlete, revokeInvitation, updateCoach } from './api';
-import type { Athlete, Club, ClubDetail, ClubTeam, Coach, Invitation, InvitationCreated, Routine, Team, TeamDetail } from './api';
+import { addAthlete, addRoutine, addTeam, inviteCoach, removeAthlete, renameAthlete, revokeInvitation, updateCoach } from './api';
+import type { Athlete, Club, ClubDetail, ClubTeam, Coach, Invitation, InvitationCreated, Routine, Team, TeamDetail, TeamOverview } from './api';
 import { athleteNumber, Dialog, errorMessage, initials } from './Ui';
+import { TeamCards } from './TeamCards';
+import type { TeamSection } from './TeamCards';
 
 export type Page = 'teams' | 'coaches' | 'athletes' | 'routines';
 
 type Overlay =
   | { type: 'team' | 'athlete' | 'routine' | 'invite' }
-  | { type: 'rename'; athlete: Athlete }
+  | { type: 'rename' | 'remove'; athlete: Athlete }
   | { type: 'coach'; coach: Coach }
   | { type: 'revoke'; invitation: Invitation };
 
@@ -19,10 +21,13 @@ interface Props {
   clubDetail: ClubDetail | null;
   isAdmin: boolean;
   teams: Team[];
+  overview: TeamOverview[];
   team: TeamDetail | null;
+  selectedTeamId: number | null;
   teamPending: boolean;
   pendingRoutine: number | null;
-  onChooseTeam: (id: number) => void;
+  onChooseTeam: (id: number, section: TeamSection) => void;
+  onTeamSection: (section: TeamSection) => void;
   onUpdateTeam: (team: TeamDetail) => void;
   onUpdateClub: (club: ClubDetail) => void;
   onNewTeam: (club: ClubDetail) => Promise<void>;
@@ -74,8 +79,8 @@ function TeamChoices({ options, selected, setSelected }: {
 }
 
 export function ClubPanels({
-  page, club, clubDetail, isAdmin, teams, team, teamPending, pendingRoutine,
-  onChooseTeam, onUpdateTeam, onUpdateClub, onNewTeam, onOpenRoutine, onNewRoutine,
+  page, club, clubDetail, isAdmin, teams, overview, team, selectedTeamId, teamPending, pendingRoutine,
+  onChooseTeam, onTeamSection, onUpdateTeam, onUpdateClub, onNewTeam, onOpenRoutine, onNewRoutine,
 }: Props) {
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,11 +88,18 @@ export function ClubPanels({
   const [selectedTeams, setSelectedTeams] = useState<number[]>([]);
   const [invited, setInvited] = useState<InvitationCreated | null>(null);
   const [copied, setCopied] = useState('');
+  const [search, setSearch] = useState('');
+  const [rosterStatus, setRosterStatus] = useState('');
   const linkField = useRef<HTMLInputElement>(null);
   const athletes = [...(team?.athletes ?? [])].sort((a, b) => a.number - b.number);
+  const searchTerm = search.trim().toLocaleLowerCase('es');
+  const shownAthletes = athletes.filter(athlete =>
+    athlete.name.toLocaleLowerCase('es').includes(searchTerm) || athleteNumber(athlete.number).includes(searchTerm));
   const allTeams = clubDetail?.teams ?? teams;
   const canEdit = Boolean(team && team.role !== 'viewer');
-  const teamLabel = team && `${team.name} · ${team.level}`;
+  const selectedTeam = teams.find(item => item.id === selectedTeamId);
+  const teamLabel = selectedTeam && `${selectedTeam.name} · ${selectedTeam.level}`;
+  const section = page === 'routines' ? 'routines' : 'athletes';
   const numbers = new Set(athletes.map(athlete => athlete.number));
   let nextNumber = 1;
   while (numbers.has(nextNumber)) nextNumber++;
@@ -157,6 +169,11 @@ export function ClubPanels({
       } else if (overlay.type === 'rename' && team) {
         const renamed = await renameAthlete(team.id, overlay.athlete.id, value('name'));
         onUpdateTeam({ ...team, athletes: team.athletes.map(athlete => athlete.id === renamed.id ? renamed : athlete) });
+        setRosterStatus('Nombre actualizado.');
+      } else if (overlay.type === 'remove' && team) {
+        await removeAthlete(team.id, overlay.athlete.id);
+        onUpdateTeam({ ...team, athletes: team.athletes.filter(athlete => athlete.id !== overlay.athlete.id) });
+        setRosterStatus(`${overlay.athlete.name} salió de la lista del equipo.`);
       } else if (overlay.type === 'routine' && team) {
         const routine = await addRoutine(team.id, value('name'), data.getAll('athlete').map(Number));
         onUpdateTeam({ ...team, routines: [...team.routines, { id: routine.id, name: routine.name }] });
@@ -170,29 +187,67 @@ export function ClubPanels({
     }
   }
 
-  const footer = (label: string) => <footer className="modal-footer">
+  const footer = (label: string, destructive = false) => <footer className="modal-footer">
     <button className="btn btn-quiet" type="button" disabled={busy} onClick={close}>Cancelar</button>
-    <button className="btn btn-main" type="submit" disabled={busy}>{busy ? 'Guardando…' : label}{label === 'Enviar invitación' && <ArrowRight size={15} />}</button>
+    <button className={destructive ? 'btn btn-danger' : 'btn btn-main'} type="submit" disabled={busy}>{busy ? 'Guardando…' : label}{label === 'Enviar invitación' && <ArrowRight size={15} />}</button>
   </footer>;
   const problem = error && <p className="error-text" role="alert">{error}</p>;
 
   const noTeam = <p className="empty">{teamPending ? 'Cargando equipo…' : 'Selecciona un equipo para ver sus datos.'}</p>;
 
   return <>
-    {page === 'teams' && <>
+    {page !== 'coaches' && <>
       <SectionTitle club={club.name} title="Equipos" description={club.city || undefined}
         action={isAdmin && <button className="btn btn-main" onClick={() => show({ type: 'team' })}><Plus size={18} /> Nuevo equipo</button>} />
-      <section className="table-panel" aria-label="Equipos">
-        {allTeams.length === 0 ? <p className="empty">Todavía no hay equipos en este club.</p> :
-          <table className="club-table">
-            <thead><tr><th scope="col">Equipo</th><th scope="col">Nivel</th><th scope="col"><span className="sr-only">Acciones</span></th></tr></thead>
-            <tbody>{allTeams.map(item => <tr key={item.id}>
-              <td><Person name={item.name} /></td><td><span className="chip">{item.level}</span></td>
-              <td className="row-action">{teams.some(access => access.id === item.id) &&
-                <button className="btn btn-quiet" onClick={() => onChooseTeam(item.id)}>Abrir equipo <ArrowUpRight size={14} /></button>}</td>
-            </tr>)}</tbody>
-          </table>}
-      </section>
+      <div className="teams-board">
+      {teams.length === 0 ? <div className="table-panel"><p className="empty">Todavía no hay equipos en este club.</p></div> :
+        <TeamCards teams={teams} overview={overview} selected={team} onChoose={onChooseTeam} />}
+      {selectedTeam && <section id="team-workspace" className="team-workspace" aria-label={teamLabel}>
+        <header className="team-workspace-title">
+          <h2>{selectedTeam.name}</h2><span className="chip">{selectedTeam.level}</span>
+        </header>
+        <div className="team-section-switch" role="group" aria-label="Contenido del equipo">
+          <button type="button" aria-pressed={section === 'athletes'} onClick={() => onTeamSection('athletes')}>Deportistas</button>
+          <button type="button" aria-pressed={section === 'routines'} onClick={() => onTeamSection('routines')}>Rutinas</button>
+        </div>
+        {section === 'athletes' ? <>
+          <div className="team-workspace-tools">
+            <label className="roster-search"><Search size={16} aria-hidden="true" /><span className="sr-only">Buscar deportista</span>
+              <input type="search" placeholder="Buscar por nombre o número" value={search} onChange={event => setSearch(event.target.value)} />
+            </label>
+            {canEdit && <button className="btn btn-main" onClick={() => show({ type: 'athlete' })}><Plus size={17} /> Añadir deportista</button>}
+          </div>
+          {rosterStatus && <p className="roster-status" role="status">{rosterStatus}</p>}
+          <div className="table-panel" aria-label="Deportistas del equipo">
+            {!team ? noTeam : !athletes.length ? <p className="empty">Este equipo todavía no tiene deportistas.</p> :
+              !shownAthletes.length ? <p className="empty">No encontramos deportistas con esa búsqueda.</p> :
+                <table className="club-table">
+                  <thead><tr><th className="number-col" scope="col">N.º</th><th scope="col">Deportista</th><th scope="col"><span className="sr-only">Acciones</span></th></tr></thead>
+                  <tbody>{shownAthletes.map(athlete => <tr key={athlete.id}>
+                    <td className="athlete-number">{athleteNumber(athlete.number)}</td><td><Person name={athlete.name} /></td>
+                    <td className="row-action">{canEdit && <div className="athlete-actions">
+                      <button className="btn btn-quiet" onClick={() => show({ type: 'rename', athlete })}>Editar<span className="sr-only"> {athlete.name}</span></button>
+                      <button className="btn btn-remove" onClick={() => show({ type: 'remove', athlete })}>Retirar<span className="sr-only"> a {athlete.name}</span></button>
+                    </div>}</td>
+                  </tr>)}</tbody>
+                </table>}
+          </div>
+        </> : <>
+          {canEdit && <div className="team-workspace-tools tools-end"><button className="btn btn-main" onClick={() => show({ type: 'routine' })} disabled={!athletes.length}><Plus size={17} /> Nueva rutina</button></div>}
+          <div className="table-panel" aria-label="Rutinas del equipo">
+            {!team ? noTeam : !team.routines.length ? <p className="empty">{athletes.length ? 'Este equipo todavía no tiene rutinas.' : 'Añade deportistas para crear una rutina.'}</p> :
+              <table className="club-table"><thead><tr><th scope="col">Rutina</th><th scope="col"><span className="sr-only">Acciones</span></th></tr></thead>
+                <tbody>{team.routines.map(routine => <tr key={routine.id}>
+                  <td><strong>{routine.name}</strong></td>
+                  <td className="row-action"><button className="btn btn-quiet" onClick={() => onOpenRoutine(routine.id)} disabled={pendingRoutine !== null}>
+                    {pendingRoutine === routine.id ? 'Abriendo…' : 'Abrir rutina'}<span className="sr-only"> {routine.name}</span><ArrowUpRight size={14} />
+                  </button></td>
+                </tr>)}</tbody>
+              </table>}
+          </div>
+        </>}
+      </section>}
+      </div>
     </>}
 
     {page === 'coaches' && <>
@@ -209,7 +264,7 @@ export function ClubPanels({
               <td><Person name={coach.name} email={coach.email} /></td>
               <td>{coach.teams.map(item => <span className="coach-team" key={item.id}>{item.name} · {item.level}</span>)}</td>
               <td><span className={coach.teams.length || coach.is_club_admin ? 'chip good' : 'chip'}>
-                {coach.is_club_admin ? 'Administrador' : coach.teams.length ? 'Activo' : 'Sin acceso'}
+                {coach.is_club_admin ? 'Dirección' : coach.teams.length ? 'Activo' : 'Sin acceso'}
               </span></td>
               <td className="row-action">{isAdmin && !coach.is_club_admin &&
                 <button className="btn btn-quiet" onClick={() => show({ type: 'coach', coach })}>Editar acceso</button>}</td>
@@ -229,37 +284,6 @@ export function ClubPanels({
           </tr>)}</tbody>
         </table></div>
       </section>}
-    </>}
-
-    {page === 'athletes' && <>
-      <SectionTitle club={club.name} title="Deportistas" description={teamLabel || undefined}
-        action={canEdit && <button className="btn btn-main" onClick={() => show({ type: 'athlete' })}><Plus size={17} /> Añadir deportista</button>} />
-      <section className="table-panel" aria-label="Deportistas del equipo">
-        {!team ? noTeam : !athletes.length ? <p className="empty">Este equipo todavía no tiene deportistas.</p> :
-          <table className="club-table">
-            <thead><tr><th className="number-col" scope="col">N.º</th><th scope="col">Deportista</th><th scope="col"><span className="sr-only">Acciones</span></th></tr></thead>
-            <tbody>{athletes.map(athlete => <tr key={athlete.id}>
-              <td className="athlete-number">{athleteNumber(athlete.number)}</td><td><Person name={athlete.name} /></td>
-              <td className="row-action">{canEdit && <button className="btn btn-quiet btn-edit" onClick={() => show({ type: 'rename', athlete })}>Editar<span className="sr-only"> {athlete.name}</span></button>}</td>
-            </tr>)}</tbody>
-          </table>}
-      </section>
-    </>}
-
-    {page === 'routines' && <>
-      <SectionTitle club={club.name} title="Rutinas" description={teamLabel || undefined}
-        action={canEdit && <button className="btn btn-main" onClick={() => show({ type: 'routine' })} disabled={!athletes.length}><Plus size={17} /> Nueva rutina</button>} />
-      <section className="table-panel" aria-label="Rutinas del equipo">
-        {!team ? noTeam : !team.routines.length ? <p className="empty">{athletes.length ? 'Este equipo todavía no tiene rutinas.' : 'Añade deportistas para crear una rutina.'}</p> :
-          <table className="club-table"><thead><tr><th scope="col">Rutina</th><th scope="col"><span className="sr-only">Acciones</span></th></tr></thead>
-            <tbody>{team.routines.map(routine => <tr key={routine.id}>
-              <td><strong>{routine.name}</strong></td>
-              <td className="row-action"><button className="btn btn-quiet" onClick={() => onOpenRoutine(routine.id)} disabled={pendingRoutine !== null}>
-                {pendingRoutine === routine.id ? 'Abriendo…' : 'Abrir rutina'}<span className="sr-only"> {routine.name}</span><ArrowUpRight size={14} />
-              </button></td>
-            </tr>)}</tbody>
-          </table>}
-      </section>
     </>}
 
     {overlay?.type === 'team' && <Dialog title="Nuevo equipo" eyebrow={club.name} onClose={close}>
@@ -286,6 +310,14 @@ export function ClubPanels({
           {problem}{footer(overlay.type === 'rename' ? 'Guardar cambios' : 'Añadir deportista')}
         </form>
       </Dialog>}
+
+    {overlay?.type === 'remove' && <Dialog title="Retirar deportista" eyebrow={teamLabel}
+      subtitle={`${overlay.athlete.name} saldrá de la lista del equipo y no aparecerá al crear una rutina.`} onClose={close}>
+      <form className="form-stack" onSubmit={submit}>
+        <p className="notice">Sus posiciones y participación en las rutinas existentes se conservarán.</p>
+        {problem}{footer('Retirar deportista', true)}
+      </form>
+    </Dialog>}
 
     {overlay?.type === 'routine' && <Dialog title="Nueva rutina" eyebrow={teamLabel || undefined} onClose={close}>
       <form className="form-stack" onSubmit={submit}>

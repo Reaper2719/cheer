@@ -1,20 +1,19 @@
-import { ChevronDown, Layers3, LayoutGrid, LogOut, ShieldCheck, UserRound } from 'lucide-react';
+import { ChevronDown, LayoutGrid, LogOut, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
-  addOctave, getClub, getRoutine, getSession, getTeam, logout, savePositions,
+  addOctave, getClub, getRoutine, getSession, getTeam, getTeamOverview, logout, savePositions,
 } from './api';
-import type { Club, ClubDetail, Position, Routine, Session, TeamDetail } from './api';
+import type { Club, ClubDetail, Position, Routine, Session, TeamDetail, TeamOverview } from './api';
 import { Auth } from './Auth';
 import { ClubPanels } from './ClubPanels';
 import type { Page } from './ClubPanels';
+import type { TeamSection } from './TeamCards';
 import { Editor } from './Editor';
 import { Brand, errorMessage, initials } from './Ui';
 
 const pages = [
   { id: 'teams', label: 'Equipos', icon: LayoutGrid },
   { id: 'coaches', label: 'Entrenadores', icon: ShieldCheck },
-  { id: 'athletes', label: 'Deportistas', icon: UserRound },
-  { id: 'routines', label: 'Rutinas', icon: Layers3 },
 ] as const;
 
 function clubOptions(session: Session): Club[] {
@@ -27,11 +26,14 @@ function clubOptions(session: Session): Club[] {
 
 function selectionFromUrl() {
   const params = new URLSearchParams(location.search);
+  const view = params.get('view');
+  const page: Page | undefined =
+    view === 'teams' || view === 'coaches' || view === 'athletes' || view === 'routines' ? view : undefined;
   return {
     club: Number(params.get('club')),
     team: Number(params.get('team')),
     routine: Number(params.get('routine')),
-    page: pages.find(page => page.id === params.get('view'))?.id,
+    page,
   };
 }
 
@@ -53,6 +55,7 @@ export function App() {
   const [clubId, setClubId] = useState<number | null>(null);
   const [teamId, setTeamId] = useState<number | null>(null);
   const [team, setTeam] = useState<TeamDetail | null>(null);
+  const [overview, setOverview] = useState<TeamOverview[]>([]);
   const [club, setClub] = useState<ClubDetail | null>(null);
   const [routine, setRoutine] = useState<Routine | null>(null);
   const [page, setPage] = useState<Page>('teams');
@@ -63,6 +66,7 @@ export function App() {
   const activeTeam = useRef<number | null>(null);
   const activeClub = useRef<number | null>(null);
   const clubIsAdmin = Boolean(session?.clubs?.some(item => item.id === clubId));
+  const editorOpen = Boolean(routine);
 
   function acceptSession(next: Session) {
     const preferred = selectionFromUrl();
@@ -81,6 +85,7 @@ export function App() {
       setPendingRoutine(null);
     }
     if (activeClub.current !== nextClub || !next.user) setClub(null);
+    if (!next.user) setOverview([]);
     activeTeam.current = nextTeam;
     activeClub.current = nextClub;
     setSession(next);
@@ -97,6 +102,14 @@ export function App() {
     history.replaceState(null, '', url);
     setInviteToken(null);
   }
+
+  useEffect(() => {
+    if (!session?.user || editorOpen) return;
+    let cancelled = false;
+    getTeamOverview().then(items => { if (!cancelled) setOverview(items); })
+      .catch(failure => { if (!cancelled) setError(errorMessage(failure)); });
+    return () => { cancelled = true; };
+  }, [session, editorOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,6 +172,16 @@ export function App() {
     setPendingRoutine(null);
     setPage(view);
     setError('');
+  }
+
+  function chooseTeamSection(id: number, section: TeamSection) {
+    chooseTeam(id, section);
+    requestAnimationFrame(() => {
+      document.getElementById('team-workspace')?.scrollIntoView({
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        block: 'start',
+      });
+    });
   }
 
   function chooseClub(id: number) {
@@ -240,7 +263,8 @@ export function App() {
   const clubs = clubOptions(session);
   const selectedClub = clubs.find(item => item.id === clubId);
   const teams = session.teams.filter(item => item.club_id === clubId);
-  const label = pages.find(item => item.id === page)?.label;
+  const activeNav = page === 'coaches' ? 'coaches' : 'teams';
+  const label = activeNav === 'coaches' ? 'Entrenadores' : 'Equipos';
   const user = session.user;
   const userControls = <div className="header-user">
     <span>{user.name}</span><span className="avatar" aria-hidden="true">{initials(user.name)}</span>
@@ -281,7 +305,7 @@ export function App() {
           </div>)}
         <nav className="club-nav" aria-label="Gestión del club">
           {pages.filter(item => item.id !== 'coaches' || clubIsAdmin).map(item =>
-            <button key={item.id} type="button" onClick={() => openPage(item.id)} aria-current={item.id === page ? 'page' : undefined}>
+            <button key={item.id} type="button" onClick={() => { openPage(item.id); window.scrollTo(0, 0); }} aria-current={item.id === activeNav ? 'page' : undefined}>
               <item.icon size={18} aria-hidden="true" /><span>{item.label}</span>
             </button>
           )}
@@ -290,14 +314,7 @@ export function App() {
       <main className="club-main">
         <header className="club-top">
           <div className="club-crumb">
-            <span>{page === 'athletes' || page === 'routines' ? team?.name ?? 'Equipo' : 'Club'} / {label}</span>
-            {teams.length > 1 && (page === 'athletes' || page === 'routines') && (
-              <label className="team-switch"><span className="sr-only">Equipo</span>
-                <select value={teamId ?? ''} onChange={event => chooseTeam(Number(event.target.value))}>
-                  {teams.map(item => <option key={item.id} value={item.id}>{item.name} · {item.level}</option>)}
-                </select><ChevronDown size={15} aria-hidden="true" />
-              </label>
-            )}
+            <span>Club / {label}</span>
           </div>
           {userControls}
         </header>
@@ -306,9 +323,10 @@ export function App() {
           {!selectedClub ? <p className="empty">Tu cuenta todavía no tiene un equipo asignado.</p> :
             <ClubPanels key={String(clubId) + ':' + String(teamId) + ':' + page}
               page={page} club={selectedClub} clubDetail={club} isAdmin={clubIsAdmin}
-              teams={teams} team={team} teamPending={teamId !== null && !team && !error}
+              teams={teams} overview={overview} team={team} selectedTeamId={teamId} teamPending={teamId !== null && !team && !error}
               pendingRoutine={pendingRoutine}
-              onChooseTeam={id => chooseTeam(id, 'athletes')}
+              onChooseTeam={chooseTeamSection}
+              onTeamSection={section => openPage(section)}
               onUpdateTeam={updateTeam} onUpdateClub={updateClub} onNewTeam={onNewTeam}
               onOpenRoutine={id => { if (team) void openRoutine(team, id); }} onNewRoutine={routineCreated} />}
         </div>

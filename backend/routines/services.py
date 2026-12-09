@@ -19,7 +19,7 @@ def initial_grid(count):
 
 def create_routine(team, name, athlete_ids):
     # Keep the roster snapshot stable during routine creation.
-    athletes = list(team.athletes.select_for_update().filter(pk__in=athlete_ids))
+    athletes = list(team.athletes.select_for_update().filter(pk__in=athlete_ids, active=True))
     if len(athletes) != len(athlete_ids):
         raise ValidationError({"athlete_ids": "Selecciona solo atletas de este equipo."})
     routine = Routine.objects.create(team=team, name=name)

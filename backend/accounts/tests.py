@@ -28,18 +28,17 @@ class ClubOnboardingTests(TestCase):
 
     def setUp(self):
         self.admin = client_with_cookie()
-        self.registration = {
-            "club_name": "Cali Sport",
-            "city": "Cali",
-            "name": "Diego",
-            "email": "Diego@EXAMPLE.COM",
-            "password": self.password,
-        }
 
     def set_up_club_and_teams(self):
-        response = write(self.admin, "post", "/api/register-club/", self.registration)
-        self.assertEqual(response.status_code, 201, response.content)
-        self.club = response.json()["clubs"][0]["id"]
+        club = Club.objects.create(name="Cali Sport", city="Cali")
+        account = get_user_model().objects.create_user(
+            "diego", first_name="Diego", email="diego@example.com", password=self.password,
+        )
+        ClubMembership.objects.create(club=club, user=account)
+        response = write(self.admin, "post", "/api/login/", {"username": "DIEGO@example.com", "password": self.password})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["clubs"][0]["id"], club.pk)
+        self.club = club.pk
         self.club_url = f"/api/clubs/{self.club}/"
         for name, level in (("Halcones", "Nivel 1"), ("Fénix", "Nivel 3")):
             response = write(self.admin, "post", self.club_url + "teams/", {"name": name, "level": level})
@@ -56,8 +55,8 @@ class ClubOnboardingTests(TestCase):
         token = parse_qs(urlsplit(data["invitation_url"]).query)["invite"][0]
         return f"/api/invitations/{token}/", data["invitation"]["id"]
 
-    def test_registration_logs_in_without_platform_privileges(self):
-        self.assertEqual(self.admin.post("/api/register-club/", self.registration, format="json").status_code, 403)
+    def test_director_logs_in_without_platform_privileges_and_public_signup_is_closed(self):
+        self.assertEqual(write(self.admin, "post", "/api/register-club/").status_code, 404)
         self.set_up_club_and_teams()
         account = get_user_model().objects.get(email="diego@example.com")
         self.assertFalse(account.is_superuser)
@@ -66,8 +65,8 @@ class ClubOnboardingTests(TestCase):
         self.assertEqual(len(self.admin.get("/api/session/").json()["teams"]), 2)
 
         other = client_with_cookie()
-        response = write(other, "post", "/api/register-club/", self.registration)
-        self.assertEqual(response.status_code, 400)
+        response = write(other, "post", "/api/register-club/")
+        self.assertEqual(response.status_code, 404)
         self.assertEqual(Club.objects.count(), 1)
         response = write(other, "post", "/api/login/", {"username": "DIEGO@example.com", "password": self.password})
         self.assertEqual(response.status_code, 200)

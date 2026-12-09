@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { acceptInvitation, getInvitation, login, logout, registerClub } from './api';
+import { acceptInvitation, getInvitation, login, logout } from './api';
 import type { Session } from './api';
 import './auth.css';
 
@@ -89,7 +89,6 @@ function AuthField({
 }
 
 export function Auth({ session, onSession, inviteToken, onLeaveInvite }: AuthProps) {
-  const [register, setRegister] = useState(() => new URLSearchParams(location.search).has('registro'));
   const [lookup, setLookup] = useState<{ token: string; invitation: Invitation | null; error: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -106,15 +105,6 @@ export function Auth({ session, onSession, inviteToken, onLeaveInvite }: AuthPro
   }, [inviteToken]);
 
   const resolved = lookup?.token === inviteToken ? lookup : null;
-
-  function toggleRegister(value: boolean) {
-    setError('');
-    setRegister(value);
-    const url = new URL(location.href);
-    if (value) url.searchParams.set('registro', '1');
-    else url.searchParams.delete('registro');
-    history.replaceState(null, '', url);
-  }
 
   function leaveInvite() {
     setError('');
@@ -138,22 +128,6 @@ export function Auth({ session, onSession, inviteToken, onLeaveInvite }: AuthPro
     const form = new FormData(event.currentTarget);
     void run(async () => {
       onSession(await login(String(form.get('username')).trim(), String(form.get('password'))));
-    });
-  }
-
-  function submitRegistration(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void run(async () => {
-      const account = await registerClub({
-        club_name: String(form.get('club_name')).trim(),
-        city: String(form.get('city')).trim(),
-        name: String(form.get('name')).trim(),
-        email: String(form.get('email')).trim(),
-        password: String(form.get('password')),
-      });
-      toggleRegister(false);
-      onSession(account);
     });
   }
 
@@ -223,45 +197,19 @@ export function Auth({ session, onSession, inviteToken, onLeaveInvite }: AuthPro
         <button type="button" className="auth-link auth-back" disabled={busy} onClick={leaveInvite}>Volver a Pedana</button>
       </>
     );
-  } else if (register) {
-    content = (
-      <>
-        <p className="auth-eyebrow">Cuenta de club</p>
-        <h1>Registra tu club</h1>
-        <p>Crea el espacio desde el que gestionarás equipos y entrenadores.</p>
-        <form key="register" className="auth-form auth-registration" onSubmit={submitRegistration}>
-          <fieldset>
-            <legend>Datos del club</legend>
-            <AuthField name="club_name" label="Nombre del club" placeholder="Cali Sport" autocomplete="organization" maxLength={100} />
-            <AuthField name="city" label="Ciudad" placeholder="Cali, Colombia" autocomplete="address-level2" maxLength={100} />
-          </fieldset>
-          <fieldset>
-            <legend>Tu cuenta de administración</legend>
-            <div className="auth-field-pair">
-              <AuthField name="name" label="Nombre" placeholder="Diego" autocomplete="name" maxLength={150} />
-              <AuthField name="email" label="Correo electrónico" type="email" placeholder="diego@ejemplo.com" autocomplete="email" maxLength={254} />
-            </div>
-            <AuthField name="password" label="Contraseña" type="password" autocomplete="new-password" minLength={8} maxLength={128} />
-          </fieldset>
-          {alert}
-          <Submit busy={busy} label="Crear club" />
-        </form>
-        <p className="auth-alternate">¿Ya tienes una cuenta? <button className="auth-link" type="button" disabled={busy} onClick={() => toggleRegister(false)}>Inicia sesión</button></p>
-      </>
-    );
   } else {
     content = (
       <>
         <p className="auth-eyebrow">Espacio del club</p>
         <h1>Inicia sesión</h1>
-        <p>Abre tu equipo y monta tu rutina octava por octava.</p>
+        <p>Acceso para directores de escuela y entrenadores invitados.</p>
         <form key="login" className="auth-form" onSubmit={submitLogin}>
           <AuthField name="username" label="Usuario o correo" placeholder="Tu usuario o correo" autocomplete="username" />
           <AuthField name="password" label="Contraseña" type="password" placeholder="Tu contraseña" autocomplete="current-password" />
           {alert}
           <Submit busy={busy} label="Entrar a Pedana" />
         </form>
-        <p className="auth-alternate">¿Es tu primera vez? <button className="auth-link" type="button" disabled={busy} onClick={() => toggleRegister(true)}>Registra tu club</button></p>
+        <p className="auth-alternate">Si eres entrenador, solicita acceso al director de tu club.</p>
       </>
     );
   }

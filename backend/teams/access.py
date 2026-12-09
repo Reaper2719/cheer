@@ -17,6 +17,16 @@ def club_memberships(user):
     return ClubMembership.objects.filter(user=user, active=True, role=ClubMembership.Role.ADMIN)
 
 
+def team_accesses(user, managed_club_ids):
+    access = {
+        item.team_id: TeamAccess(item.team, item.role)
+        for item in Membership.objects.filter(user=user, active=True).select_related("team__club")
+    }
+    for team in Team.objects.filter(club_id__in=managed_club_ids).select_related("club"):
+        access[team.pk] = TeamAccess(team, Membership.Role.ADMIN)
+    return sorted(access.values(), key=lambda item: (item.team.name.casefold(), item.team.pk))
+
+
 def get_club_membership(user, club_id, *, edit=False):
     memberships = club_memberships(user).filter(club_id=club_id).select_related("club")
     if edit:

@@ -59,11 +59,15 @@ class Athlete(models.Model):
     team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="athletes")
     name = models.CharField(max_length=100)
     number = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    active = models.BooleanField(default=True, verbose_name="En el equipo")
 
     class Meta:
         ordering = ["number", "id"]
         constraints = [
-            models.UniqueConstraint(fields=["team", "number"], name="unique_athlete_number_per_team"),
+            models.UniqueConstraint(
+                fields=["team", "number"], condition=models.Q(active=True),
+                name="unique_active_athlete_number_per_team",
+            ),
             models.CheckConstraint(condition=models.Q(number__gte=1), name="positive_athlete_number"),
         ]
 
